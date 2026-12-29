@@ -82,6 +82,6 @@ class ProjectPilotStore(Store):
             if not hmac.compare_digest(template,current):raise Denied("Enrollment changed; retry.")
             if status!="absent":return "already_recorded"
             if not possible:return "review"
-            c.execute("UPDATE attendance SET status='present',marked=? WHERE session_id=? AND student_id=?",(now(),sid,actor))
+            c.execute("UPDATE attendance SET status='present',marked=?,source=? WHERE session_id=? AND student_id=?",(now(),"project_"+kind,sid,actor))
             self._audit(c,actor,"project_biometric_checkin",f"{sid}:{actor}",{"method":kind,"status":"present","experimental":True})
             return "present"

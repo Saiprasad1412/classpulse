@@ -240,7 +240,7 @@ class Store:
     def roster(self,actor,sid):
         with self.connect() as c:
             self._session(c,actor,sid,True)
-            return [dict(r) for r in c.execute("SELECT a.student_id,u.name,u.email,a.status,a.marked FROM attendance a JOIN users u ON u.id=a.student_id WHERE a.session_id=? ORDER BY u.name",(sid,))]
+            return [dict(r) for r in c.execute("SELECT a.student_id,u.name,u.email,a.status,a.marked,a.source FROM attendance a JOIN users u ON u.id=a.student_id WHERE a.session_id=? ORDER BY u.name",(sid,))]
 
     def mark(self,actor,sid,student,status,reason="Teacher roll call"):
         if status not in STATUSES:raise Denied("Invalid attendance status.")
@@ -250,7 +250,7 @@ class Store:
             old=c.execute("SELECT status FROM attendance WHERE session_id=? AND student_id=?",(sid,student)).fetchone()
             if not old:raise Denied("Student not in session roster.")
             if old["status"]!=status:
-                c.execute("UPDATE attendance SET status=?,marked=? WHERE session_id=? AND student_id=?",(status,now(),sid,student))
+                c.execute("UPDATE attendance SET status=?,marked=?,source='manual' WHERE session_id=? AND student_id=?",(status,now(),sid,student))
                 self._audit(c,actor,"mark",f"{sid}:{student}",{"from":old["status"],"to":status,"reason":text(reason,300)})
 
     def close_session(self,actor,sid):
@@ -269,7 +269,7 @@ class Store:
     def history(self,actor):
         with self.connect() as c:
             self._actor(c,actor,{"student"})
-            return [dict(r) for r in c.execute("SELECT a.session_id,c.title,c.section,s.opened,a.status,a.marked FROM attendance a JOIN sessions s ON s.id=a.session_id JOIN classes c ON c.id=s.class_id WHERE a.student_id=? AND s.state='closed' ORDER BY s.opened DESC",(actor,))]
+            return [dict(r) for r in c.execute("SELECT a.session_id,c.title,c.section,s.opened,a.status,a.marked,a.source FROM attendance a JOIN sessions s ON s.id=a.session_id JOIN classes c ON c.id=s.class_id WHERE a.student_id=? AND s.state='closed' ORDER BY s.opened DESC",(actor,))]
 
     def request_correction(self,actor,sid,status,reason):
         if status not in STATUSES:raise Denied("Invalid status.")
@@ -582,5 +582,5 @@ class Store:
                 old=c.execute("SELECT status FROM attendance WHERE session_id=? AND student_id=?",(sid,student)).fetchone()
                 if not old:raise Denied("Student not in session roster.")
                 if old["status"]!=status:
-                    c.execute("UPDATE attendance SET status=?,marked=? WHERE session_id=? AND student_id=?",(status,now(),sid,student))
+                    c.execute("UPDATE attendance SET status=?,marked=?,source='manual' WHERE session_id=? AND student_id=?",(status,now(),sid,student))
                     self._audit(c,actor,"mark",f"{sid}:{student}",{"from":old["status"],"to":status,"reason":"Teacher bulk roll call"})

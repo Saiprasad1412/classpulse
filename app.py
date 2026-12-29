@@ -553,7 +553,7 @@ def institution_screen(actor):
 def admin(actor,page):
     if page=="Overview":
         st.title("Institution overview")
-        st.caption("Fictional pilot: metrics reflect records in the secure cloud database." if CLOUD else "Local development: metrics reflect records in the isolated database.")
+        st.caption("Project experiment: only voluntary project records are shown." if PROJECT else "Fictional pilot: metrics reflect records in the secure cloud database." if CLOUD else "Local development: metrics reflect records in the isolated database.")
         shortcuts("admin",[("Manage people","Users","Create and manage role-based accounts."),("Institution setup","Institution","Departments, semesters and holidays."),("Attendance reports","Reports","Review attendance records and export data.")])
         users=db.users(actor);classes=db.classes(actor)
         metric_cards([("Students",sum(u["role"]=="student" for u in users),"Registered accounts"),("Teachers",sum(u["role"]=="teacher" for u in users),"Assigned educators"),("Classes",len(classes),"Subjects and sections")])
