@@ -29,6 +29,13 @@ def compare(kind,a,b):
         return score,score>=THRESHOLD
     raise Denied("Unknown biometric modality.")
 
+def practice_check_in(possible):
+    """A fictional preview only: never writes a real attendance or identity record."""
+    if type(possible) is not bool:
+        raise Denied("Invalid experimental result.")
+    return "Present (practice only)" if possible else "Not recorded (practice only)"
+
+
 def infer(kind,raw,subject):
     if kind not in LIMITS or not isinstance(raw,bytes) or not 0<len(raw)<=LIMITS[kind]:
         raise Denied("Capture is empty or exceeds the sample size limit.")
@@ -71,7 +78,7 @@ def active():
 def render(identity,cloud):
     import streamlit as st
     st.title("Face & voice recognition lab")
-    st.caption("Private, experimental self-test; never marks attendance.")
+    st.caption("Private, experimental self-test with an optional fictional check-in preview; never marks real attendance.")
     if not active() and st.session_state.get("lab_started") is not None:
         erase()
         st.info("The temporary test expired. Start a new one.")
@@ -82,7 +89,7 @@ def render(identity,cloud):
                 erase()
                 st.rerun(scope="app")
         expiry_guard()
-    st.warning("Similarity is not proof of identity or liveness. Do not test another person. No result changes an attendance record.")
+    st.warning("Similarity is not proof of identity or liveness. Do not test another person. No result changes an actual attendance record.")
     if not active():
         st.write("Use only your own face or voice, if you are an adult and voluntarily choose to test.")
         st.write("Your samples are sent to this pilot server's memory for processing, not stored in the database or written to application files." if cloud else "Your samples are processed locally on this laptop; nothing is sent to the cloud.")
@@ -106,6 +113,11 @@ def render(identity,cloud):
         st.info("Possible match (experimental)" if possible else "No confident match (experimental)")
         st.metric("Face distance (lower is closer)" if kind=="face" else "Voice similarity (higher is closer)",f"{score:.3f}")
         st.caption("The threshold is uncalibrated. One self-test is not an accuracy measurement, does not prove attendance, and does not detect replay.")
+        with st.container(border=True):
+            st.subheader("Automatic check-in preview")
+            st.caption("Fictional practice record for this session only. No database, grade or attendance percentage is updated.")
+            st.metric("Practice attendance",practice_check_in(possible))
+            if not possible:st.info("Manual review or a new capture would be required. No absence is inferred.")
         if st.button("Clear this result and try again",key="lab_retry_"+kind):
             st.session_state.pop(refkey,None)
             st.session_state.pop(resultkey,None)

@@ -17,6 +17,14 @@ st.set_page_config(page_title="ClassPulse | Attendance Management", page_icon=":
 
 @st.cache_resource
 def service():
+    if os.getenv("ATTENDANCE_PROJECT_PILOT")=="1":
+        if any(os.getenv(k)=="1" for k in ("ATTENDANCE_DEMO","ATTENDANCE_CLOUD","ATTENDANCE_POSTGRES")):
+            raise Denied("Project pilot must use its isolated local database.")
+        if os.getenv("CLASSPULSE_PROJECT_HOSTED")=="1":
+            from attendance.project_cloud import HostedProjectStore
+            return HostedProjectStore()
+        from attendance.project_pilot import ProjectPilotStore
+        return ProjectPilotStore()
     if os.getenv("ATTENDANCE_CLOUD")=="1":
         if os.getenv("ATTENDANCE_DEMO")=="1":raise Denied("Cloud workspace cannot use demo access.")
         from attendance.cloud_postgres import PrivatePostgresStore
@@ -32,6 +40,8 @@ def service():
 db=service()
 DEMO=os.getenv("ATTENDANCE_DEMO")=="1"
 CLOUD=os.getenv("ATTENDANCE_CLOUD")=="1"
+PROJECT=os.getenv("ATTENDANCE_PROJECT_PILOT")=="1"
+PROJECT_HOSTED=PROJECT and os.getenv("CLASSPULSE_PROJECT_HOSTED")=="1"
 st.markdown("""
 <style>
 [data-testid="stHeader"]{background:light-dark(#F5F7FB,#111C28)!important;height:2.6rem!important;min-height:2.6rem!important;}
@@ -139,7 +149,7 @@ def workspace_navigation(identity,actor):
         with st.container(key="navbar_brand"):
             head, action=st.columns([4,1],vertical_alignment="center")
             with head:
-                st.markdown('<div class="brand-lockup"><div class="brand-mark" aria-hidden="true">CP</div><div><div class="workspace-brand">ClassPulse</div><div class="workspace-meta">'+escape(role.title())+' workspace'+(' · Fictional pilot' if CLOUD else ' · Demo' if DEMO else '')+'</div></div></div>',unsafe_allow_html=True)
+                st.markdown('<div class="brand-lockup"><div class="brand-mark" aria-hidden="true">CP</div><div><div class="workspace-brand">ClassPulse</div><div class="workspace-meta">'+escape(role.title())+' workspace'+(' · Project experiment' if PROJECT else ' · Fictional pilot' if CLOUD else ' · Demo' if DEMO else '')+'</div></div></div>',unsafe_allow_html=True)
             with action:
                 with st.popover("Account",icon=":material/account_circle:",width="stretch"):
                     st.markdown("**"+escape(identity["name"])+"**")
@@ -210,6 +220,7 @@ def student(actor,page):
         table(classes)
     elif page=="Attendance":
         st.title("Attendance history")
+        if PROJECT:project_checkin(actor)
         rows=db.history(actor)
         table(rows);csv_download(rows,"my-attendance")
         if rows:
@@ -279,6 +290,9 @@ def teacher(actor,page):
             else:
                 sid=active["id"]
                 st.success("Session is open. The current enrollment roster is frozen for this session.")
+                if PROJECT:
+                    st.caption("Participants can check in from their own accounts. Refresh to view updated voluntary project check-ins.")
+                    st.button("Refresh roster",key=f"project-refresh-{sid}")
                 roster=db.roster(actor,sid)
                 if roster:
                     with st.form("manual"):
@@ -303,7 +317,7 @@ def teacher(actor,page):
                 rows=db.roster(actor,record["id"]);table(rows);csv_download(rows,"attendance-session-"+str(record["id"]))
             if active and roster and (DEMO or CLOUD):
                 st.info("Biometric checks are disabled in this demo or cloud pilot. The manual roll-call flow above is fully interactive.")
-            if active and roster and not (DEMO or CLOUD):
+            if active and roster and not (DEMO or CLOUD or PROJECT):
                 with st.expander("Experimental opt-in face check"):
                     st.caption("Teacher-supervised one-to-one check only. No face login, no auto attendance, no proven liveness. Use manual roll call whenever the student declines.")
                     subject=st.selectbox("Select consenting student",roster,format_func=lambda r:r["name"],key=f"face-target-{sid}")
@@ -411,6 +425,33 @@ def save_capture(fn,actor,template,scope):
     fn(actor,template)
     reset_capture(scope)
 
+def project_checkin(actor):
+    st.subheader("Check in to an open project session")
+    st.caption("Experimental project records only. Use your own enrolled face or voice; no liveness or physical-presence guarantee. Manual alternatives remain available.")
+    sessions=db.open_checkins(actor)
+    if not sessions:
+        st.info("No open session. Ask your project teacher to start one.")
+        return
+    selected=st.selectbox("Open session",sessions,format_func=lambda r:f"{r['title']} / {r['section']}",key="project-open-session")
+    if selected["status"]!="absent":
+        st.success("Already recorded: "+selected["status"].title());return
+    kind=st.radio("Check-in method",["face","voice"],horizontal=True,key="project-method")
+    consent=(db.consent_status if kind=="face" else db.voice_consent_status)(actor)
+    if not consent or consent["revoked_at"]:
+        st.info("Enroll this method voluntarily under Biometric consent, or use manual attendance.");return
+    scope=f"project-checkin-{actor}-{selected['id']}-{kind}"
+    if st.checkbox("I am an adult and voluntarily agree to this project-only check-in",key=scope+"-consent"):
+        sample=capture_sample(kind,scope,"Capture your own fresh sample")
+        if sample and st.button("Check in",type="primary",key=scope+"-submit"):
+            try:
+                result=db.verify_self(actor,selected["id"],kind,sample.getvalue())
+                reset_capture(scope)
+                if result=="present":st.session_state["toast"]="Project attendance recorded: Present";st.rerun()
+                elif result=="already_recorded":st.rerun()
+                else:st.warning("No confident match. No status changed. Retry or ask your project teacher for manual review.")
+            except Denied as e:st.warning(str(e))
+
+
 def consent_screen(actor):
     st.title("Optional biometric enrollment")
     if CLOUD:
@@ -431,8 +472,8 @@ def consent_screen(actor):
                 st.caption("Demo only · no microphone access")
         st.caption("Manual attendance remains available without either biometric method.")
         return
-    st.warning("Local experimental verification only, not face login. No demonstrated liveness or calibrated accuracy. You can decline without losing access to attendance.")
-    st.write("Only an encrypted 128-value template is saved. No original image is saved by the app. A teacher checks one rostered student with a fresh in-person photo, then makes the manual decision. Withdraw consent at any time to delete the template.")
+    st.warning("Project-only voluntary adult biometric check-in, not identity login or a verified institutional attendance system. You may withdraw and delete your enrolled template at any time." if PROJECT else "Local experimental verification only, not face login. No demonstrated liveness or calibrated accuracy. You can decline without losing access to attendance.")
+    st.write("Your encrypted template is saved in the isolated project database until you withdraw consent or the project owner closes the experiment. Raw images and audio are processed in memory by the app server, not saved as application files. This prototype is not validated for liveness or accuracy; a successful fresh sample can mark your project-only attendance Present. You may decline and use manual attendance. Withdraw consent to remove your active template; provider backups may retain encrypted copies temporarily." if PROJECT else "Only an encrypted 128-value template is saved. No original image is saved by the app. A teacher checks one rostered student with a fresh in-person photo, then makes the manual decision. Withdraw consent at any time to delete the template.")
     cons=db.consent_status(actor)
     active=bool(cons and not cons["revoked_at"])
     if active:
@@ -443,14 +484,15 @@ def consent_screen(actor):
         if picture and st.button("Save encrypted face template",type="primary"):
             try:
                 from attendance.biometrics import extract_face,encrypt
-                act(save_capture,db.store_template,actor,encrypt(extract_face(picture.getvalue())),scope)
+                if PROJECT:act(save_capture,lambda a,b:db.enroll_media(a,"face",b),actor,picture.getvalue(),scope)
+                else:act(save_capture,db.store_template,actor,encrypt(extract_face(picture.getvalue())),scope)
             except Denied as e:st.error(str(e))
     else:
-        if st.checkbox("I understand the experimental risks and voluntarily consent") and st.button("Grant consent"):
+        if st.checkbox("I am an adult and consent to face-based project-only automatic check-in" if PROJECT else "I understand the experimental risks and voluntarily consent") and st.button("Grant consent"):
             act(db.consent,actor,True)
     st.divider()
     st.subheader("Optional voice check")
-    st.caption("Separate consent; encrypted template only. Experimental local WeSpeaker model. Speech similarity does not prove liveness, identity or physical attendance.")
+    st.caption("Separate consent; encrypted template only. Experimental WeSpeaker model. Speech similarity does not prove liveness, identity or physical attendance.")
     from attendance import voice
     if not voice.available():
         st.info("Voice recognition is not ready: a compatible safe model checkpoint is required. Manual attendance remains supported.")
@@ -461,9 +503,11 @@ def consent_screen(actor):
         scope=f"enroll-voice-{actor}"
         audio=capture_sample("voice",scope,"Record your own voice")
         if audio and st.button("Save encrypted voice template"):
-            try:act(save_capture,db.store_voice,actor,voice.encrypt(voice.extract_voice(audio.getvalue())),scope)
+            try:
+                if PROJECT:act(save_capture,lambda a,b:db.enroll_media(a,"voice",b),actor,audio.getvalue(),scope)
+                else:act(save_capture,db.store_voice,actor,voice.encrypt(voice.extract_voice(audio.getvalue())),scope)
             except Denied as e:st.error(str(e))
-    elif st.checkbox("I separately consent to experimental voice verification") and st.button("Grant voice consent"):
+    elif st.checkbox("I am an adult and separately consent to voice-based project-only automatic check-in" if PROJECT else "I separately consent to experimental voice verification") and st.button("Grant voice consent"):
         act(db.voice_consent,actor,True)
 
 def notifications(actor):
@@ -516,6 +560,10 @@ def admin(actor,page):
         summary(actor)
     elif page=="Users":
         st.title("Manage accounts")
+        if PROJECT and st.button("Create participant invitation",type="primary"):
+            try:
+                st.code(db.invite(actor));st.caption("One-use, seven-day invitation. Share it privately with one adult project volunteer; they set their own credentials.")
+            except Denied as e:st.error(str(e))
         with st.form("create_user"):
             email=st.text_input("Email")
             name=st.text_input("Display name")
@@ -557,6 +605,7 @@ if actor is not None:
         st.rerun()
     st.session_state.last_seen=stamp
 if actor is None:
+    if PROJECT:st.info("Private project experiment for adult volunteers only. Not for official attendance or grades.")
     if CLOUD:st.markdown('<div class="demo-badge">PORTFOLIO PILOT · Fictional records only · Biometric attendance disabled</div>',unsafe_allow_html=True)
     if DEMO:st.markdown('<div class="demo-badge">DEMO MODE · Fictional records · Biometric capture disabled</div>',unsafe_allow_html=True)
     st.markdown('<div class="snap-hero"><span class="snap-eyebrow">CLASSPULSE · SMART ATTENDANCE</span><h1>Attendance, made effortless.</h1><p>A focused workspace for transparent class attendance, progress and reporting. Start your next class with confidence.</p></div>',unsafe_allow_html=True)
@@ -572,7 +621,7 @@ if actor is None:
                     st.rerun()
                 except Denied as e:st.error(str(e))
     with db.connect() as c: empty=not c.execute("SELECT 1 FROM users LIMIT 1").fetchone()
-    if empty and CLOUD:
+    if empty and (CLOUD or PROJECT_HOSTED):
         st.info("Cloud workspace is not initialized. Contact the ClassPulse administrator.")
     elif empty:
         st.info("First-run local setup: create the initial administrator. Do not use real student information in this development environment.")
@@ -594,6 +643,22 @@ if actor is None:
                     start_session(signed["id"],signed["epoch"])
                     st.rerun()
                 except Denied as e:st.error(str(e))
+    if PROJECT and not empty:
+        with st.expander("Create a participant account"):
+            with st.form("participant-signup"):
+                invite=st.text_input("Invitation code",type="password")
+                signup_email=st.text_input("Your email")
+                signup_name=st.text_input("Your display name")
+                signup_password=st.text_input("Choose a password",type="password")
+                adult=st.checkbox("I am an adult and understand this is a voluntary project experiment, not official attendance")
+                if st.form_submit_button("Create my account"):
+                    if not adult:st.warning("Adult participation acknowledgment required.")
+                    else:
+                        try:
+                            auth_limiter().reserve("project-signup",signup_email)
+                            act(db.sign_up,invite,signup_email,signup_name,signup_password)
+                        except Denied as e:st.error(str(e))
+
     if not empty and not DEMO:
         with st.expander("Forgot password?"):
             st.caption("Ask an authorized local administrator for a one-time recovery code. No recovery email is sent.")
@@ -606,7 +671,7 @@ if actor is None:
                         auth_limiter().reserve("recovery",addr)
                         act(db.reset_password,addr,token,newpw)
                     except Denied as e:st.error(str(e))
-    st.caption("Fictional-data pilot. Credential login and manual attendance are available; biometric capture is disabled." if CLOUD else "Biometric verification is optional and experimental. Credential login and manual attendance are available.")
+    st.caption("Private project experiment only: voluntary adult participants, no official attendance or grading. Registration requires an invitation." if PROJECT else "Fictional-data pilot. Credential login and manual attendance are available; biometric capture is disabled." if CLOUD else "Biometric verification is optional and experimental. Credential login and manual attendance are available.")
 else:
     try:
         identity=db.account(actor,st.session_state.get("epoch",-1))

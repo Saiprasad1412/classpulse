@@ -3,16 +3,27 @@ import os
 import sys
 from attendance.cloud_postgres import PrivatePostgresStore,MARKER
 
-os.environ["ATTENDANCE_CLOUD"]="1"
+project=os.environ.get("CLASSPULSE_PROJECT_HOSTED")=="1"
+if project:
+    os.environ["ATTENDANCE_PROJECT_PILOT"]="1"
+    os.environ.pop("ATTENDANCE_CLOUD",None)
+else:
+    os.environ["ATTENDANCE_CLOUD"]="1"
+    os.environ.pop("ATTENDANCE_PROJECT_PILOT",None)
 os.environ["CLASSPULSE_CLOUD_HOSTED"]="1"
 os.environ.pop("ATTENDANCE_DEMO",None)
 os.environ.pop("ATTENDANCE_POSTGRES",None)
 if not os.environ.get("STREAMLIT_SERVER_COOKIE_SECRET"):
     raise SystemExit("Missing server session secret.")
 try:
-    with PrivatePostgresStore().connect() as c:
-        if c.execute("SELECT marker FROM _classpulse_meta").fetchone()["marker"]!=MARKER:
-            raise ValueError("Unexpected pilot database.")
+    if project:
+        from attendance.project_cloud import HostedProjectStore
+        with HostedProjectStore().connect() as c:
+            if not c.execute("SELECT 1 FROM users LIMIT 1").fetchone():raise ValueError("Uninitialized private project workspace.")
+    else:
+        with PrivatePostgresStore().connect() as c:
+            if c.execute("SELECT marker FROM _classpulse_meta").fetchone()["marker"]!=MARKER:
+                raise ValueError("Unexpected pilot database.")
 except Exception:
     raise SystemExit("ClassPulse could not verify the dedicated pilot database.") from None
 port=str(int(os.environ.get("PORT","10000")))
