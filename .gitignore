@@ -1,0 +1,14 @@
+.local/
+.tmp/
+.cache/
+.venv/
+__pycache__/
+*.pyc
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+*.db
+*.db-wal
+*.db-shm
+test-results/

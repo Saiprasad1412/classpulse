@@ -1,0 +1,19 @@
+[server]
+address = "127.0.0.1"
+port = 8505
+headless = true
+[browser]
+gatherUsageStats = false
+[theme]
+font = "sans serif"
+showSidebarBorder = true
+[theme.light]
+primaryColor = "#087F8C"
+backgroundColor = "#F5F7FB"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#152238"
+[theme.dark]
+primaryColor = "#087F8C"
+backgroundColor = "#111C28"
+secondaryBackgroundColor = "#1D2B3A"
+textColor = "#EEF4FA"

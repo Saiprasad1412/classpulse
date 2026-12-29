@@ -1,0 +1,12 @@
+*
+!requirements-hosted.txt
+!app.py
+!start_hosted.py
+!attendance/
+!attendance/**
+!certs/
+!certs/supabase-ca.pem
+!.streamlit/
+!.streamlit/config.toml
+**/__pycache__
+**/*.pyc
