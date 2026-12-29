@@ -2,6 +2,7 @@
 import os
 import sys
 from attendance.cloud_postgres import PrivatePostgresStore,MARKER
+from attendance.core import Denied
 
 project=os.environ.get("CLASSPULSE_PROJECT_HOSTED")=="1"
 if project:
@@ -24,7 +25,11 @@ try:
         with PrivatePostgresStore().connect() as c:
             if c.execute("SELECT marker FROM _classpulse_meta").fetchone()["marker"]!=MARKER:
                 raise ValueError("Unexpected pilot database.")
-except Exception:
-    raise SystemExit("ClassPulse could not verify the dedicated pilot database.") from None
+except ModuleNotFoundError as exc:
+    raise SystemExit("Required runtime dependency missing: "+str(exc.name)) from None
+except Denied as exc:
+    raise SystemExit("ClassPulse startup rejected: "+str(exc)) from None
+except Exception as exc:
+    raise SystemExit("ClassPulse could not verify the dedicated pilot database: "+type(exc).__name__) from None
 port=str(int(os.environ.get("PORT","10000")))
 os.execv(sys.executable,[sys.executable,"-m","streamlit","run","app.py","--server.address","0.0.0.0","--server.port",port,"--server.headless","true","--server.enableXsrfProtection","true","--server.enableCORS","true","--client.showErrorDetails","none","--server.maxUploadSize","10","--server.disconnectedSessionTTL","60"])
