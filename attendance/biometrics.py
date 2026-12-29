@@ -106,7 +106,11 @@ def extract_face(raw):
             warnings.simplefilter("error",Image.DecompressionBombWarning)
             with Image.open(BytesIO(raw),formats=["JPEG","PNG"]) as im:
                 w,h=im.size
-                if w<240 or h<240 or w*h>4_000_000:raise Denied("Use a clear normal-sized portrait.")
+                if w<240 or h<240 or w*h>9_000_000:raise Denied("Use a clear portrait up to 4K resolution.")
+                # Downscale large JPEG camera frames before full RGB conversion.
+                if w*h>4_000_000:
+                    im.draft("RGB",(1400,1400))
+                    im.thumbnail((1400,1400))
                 im=ImageOps.exif_transpose(im).convert("RGB")
                 im.thumbnail((1400,1400))
                 arr=np.ascontiguousarray(np.array(im))
