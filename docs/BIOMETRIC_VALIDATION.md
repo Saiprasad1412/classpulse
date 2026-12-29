@@ -12,3 +12,5 @@ Current status: the face model loads, blank images are rejected, and the verifie
 
 ## Cloud pilot boundary
 Cloud uses a dedicated private schema and a restricted server role. Biometric collection is disabled in the UI and the cloud database runtime cannot insert or read face/voice embeddings. Records for initial testing must be fictional. Existing real-world accuracy and consent validation remain outstanding, not passed.
+
+Hosted Recognition lab phase: only authenticated fictional pilot identities are authorized. Each adult voluntarily consents to a self-test and separately opens camera or microphone for each sample. Raw input is processed in memory by a bounded worker; reference embeddings are session-only and removed on result, clear, expiry, leaving the lab, or sign-out; no biometric database operations. This is experimental comparison, no attendance mutation, no proof of identity or liveness. Real attendance integration remains gated on representative consented validation.

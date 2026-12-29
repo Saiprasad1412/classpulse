@@ -12,3 +12,5 @@
 To reproduce, install the pinned packages in requirements-local.lock and download the specific official ONNX asset to the indicated ignored local model path. Check SHA-256 with Get-FileHash before use. Missing or changed asset disables inference.
 
 Local setup and evaluation are not a public release. Before pilot use, obtain appropriate consent, assess representative language/accents and FAR/FRR, presentation attacks/replay, privacy and retention. Keep credentials and templates private.
+
+Private hosted self-test face model: official dlib public-domain 5-point landmark + ResNet face model files (https://github.com/davisking/dlib-models), SHA-256 and exact sizes pinned in fetch_lab_models.py. The legacy 68-point landmark model has a non-commercial dataset restriction and is deliberately not distributed/downloaded by the hosted lab. WeSpeaker source/attribution above preserved. Installer downloads official public weights at image build, not from the course source; model binaries are not committed. Inference uses isolated, bounded subprocesses with no database credentials in the worker environment.

@@ -16,4 +16,4 @@ try:
 except Exception:
     raise SystemExit("ClassPulse could not verify the dedicated pilot database.") from None
 port=str(int(os.environ.get("PORT","10000")))
-os.execv(sys.executable,[sys.executable,"-m","streamlit","run","app.py","--server.address","0.0.0.0","--server.port",port,"--server.headless","true","--server.enableXsrfProtection","true","--server.enableCORS","true","--client.showErrorDetails","none"])
+os.execv(sys.executable,[sys.executable,"-m","streamlit","run","app.py","--server.address","0.0.0.0","--server.port",port,"--server.headless","true","--server.enableXsrfProtection","true","--server.enableCORS","true","--client.showErrorDetails","none","--server.maxUploadSize","10","--server.disconnectedSessionTTL","60"])

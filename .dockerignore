@@ -1,5 +1,7 @@
 *
 !requirements-hosted.txt
+!requirements-lab.txt
+!fetch_lab_models.py
 !app.py
 !start_hosted.py
 !attendance/

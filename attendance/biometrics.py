@@ -2,6 +2,7 @@
 from functools import lru_cache
 from io import BytesIO
 import json
+import hashlib
 import math
 import os
 from pathlib import Path
@@ -78,12 +79,23 @@ def distance(a,b):
 def models():
     import dlib
     from importlib.metadata import distribution
-    package=distribution("face-recognition-models")
-    return (
-        dlib.get_frontal_face_detector(),
-        dlib.shape_predictor(str(package.locate_file("face_recognition_models/models/shape_predictor_68_face_landmarks.dat"))),
-        dlib.face_recognition_model_v1(str(package.locate_file("face_recognition_models/models/dlib_face_recognition_resnet_model_v1.dat"))),
-    )
+    lab=os.getenv("CLASSPULSE_LAB_FACE_5POINT")=="1"
+    model_dir=os.getenv("CLASSPULSE_LAB_MODEL_DIR")
+    landmark_name="shape_predictor_5_face_landmarks.dat" if lab else "shape_predictor_68_face_landmarks.dat"
+    recognition_name="dlib_face_recognition_resnet_model_v1.dat"
+    if lab and model_dir:
+        landmark=Path(model_dir)/landmark_name
+        recognition=Path(model_dir)/recognition_name
+    else:
+        package=distribution("face-recognition-models")
+        landmark=Path(package.locate_file("face_recognition_models/models/"+landmark_name))
+        recognition=Path(package.locate_file("face_recognition_models/models/"+recognition_name))
+    if lab:
+        hashes=("c4b1e9804792707d3a405c2c16a80a20269e6675021f64a41d30fffafbc41888","55533b28a95800a551ba546ba62fe69625c7e95a7061c338adffead08719da30")
+        for file,expected in zip((landmark,recognition),hashes):
+            with file.open("rb") as f:
+                if hashlib.file_digest(f,"sha256").hexdigest()!=expected:raise Denied("Unverified laboratory face model.")
+    return dlib.get_frontal_face_detector(),dlib.shape_predictor(str(landmark)),dlib.face_recognition_model_v1(str(recognition))
 
 def extract_face(raw):
     if not raw or len(raw)>4*1024*1024:raise Denied("Use a JPG/PNG up to 4 MB.")

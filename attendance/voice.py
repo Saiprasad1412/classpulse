@@ -3,6 +3,8 @@ import importlib.util
 import io
 import json
 import math
+import os
+from pathlib import Path
 import wave
 import hashlib
 from functools import lru_cache
@@ -11,7 +13,7 @@ from attendance.biometrics import _key
 from attendance.core import Denied, ROOT
 
 VOICE_KEY=ROOT/".local"/"voice-key"
-MODEL_PATH=ROOT/".local"/"models"/"wespeaker_en_voxceleb_resnet34.onnx"
+MODEL_PATH=Path(os.getenv("CLASSPULSE_LAB_MODEL_DIR",str(ROOT/".local"/"models")))/"wespeaker_en_voxceleb_resnet34.onnx"
 MODEL_SHA256="6928c40c3b5c695352998c261cb6f2250c4e52a991e324c0f63c2e10fe7c31f8"
 MODEL_ID="wespeaker-en-voxceleb-resnet34:"+MODEL_SHA256
 THRESHOLD=0.8  # conservative experimental hint, not locally calibrated

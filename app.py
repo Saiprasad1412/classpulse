@@ -34,9 +34,9 @@ DEMO=os.getenv("ATTENDANCE_DEMO")=="1"
 CLOUD=os.getenv("ATTENDANCE_CLOUD")=="1"
 st.markdown("""
 <style>
-[data-testid="stHeader"]{background:transparent}
-.block-container{max-width:1320px;padding-top:3.5rem;padding-bottom:3rem}
-[data-testid="stLayoutWrapper"]:has(> .st-key-workspace_header){position:sticky;top:3.5rem;z-index:90;background:light-dark(#F5F7FB,#111C28);padding-bottom:4px}
+[data-testid="stHeader"]{background:light-dark(#F5F7FB,#111C28)!important;height:2.6rem!important;min-height:2.6rem!important;}
+.block-container{max-width:1320px;padding-top:2.85rem;padding-bottom:3rem}
+[data-testid="stLayoutWrapper"]:has(> .st-key-workspace_header){position:sticky;top:2.6rem;z-index:90;background:light-dark(#F5F7FB,#111C28);padding-bottom:4px}
 .st-key-workspace_header{border:1px solid light-dark(#DCE3EC,#2B3D4E);border-radius:16px;padding:14px 20px 0;background:light-dark(#FFFFFF,#1A2836);box-shadow:0 8px 24px rgba(12,28,45,.06);gap:.25rem}
 .st-key-navbar_brand [data-testid="stHorizontalBlock"]{display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;align-items:center;gap:12px}
 .st-key-navbar_brand [data-testid="stColumn"]{width:100%!important;min-width:0!important}
@@ -127,7 +127,10 @@ PAGES = {
 def workspace_navigation(identity,actor):
     role=identity["role"]
     key="nav_"+role
-    options=PAGES[role]+["Account settings"]
+    from attendance.lab import allowed
+    lab_allowed=allowed(identity["email"],os.environ.get("CLASSPULSE_BIOMETRIC_LAB")=="1",CLOUD,DEMO)
+    nav_pages=PAGES[role]+(["Recognition lab"] if lab_allowed else [])
+    options=nav_pages+["Account settings"]
     if st.session_state.get(key) not in options:
         st.session_state[key]="Overview"
     page=st.session_state[key]
@@ -136,7 +139,7 @@ def workspace_navigation(identity,actor):
         with st.container(key="navbar_brand"):
             head, action=st.columns([4,1],vertical_alignment="center")
             with head:
-                st.markdown('<div class="brand-lockup"><div class="brand-mark" aria-hidden="true">CP</div><div><div class="workspace-brand">ClassPulse</div><div class="workspace-meta">'+escape(role.title())+' workspace</div></div></div>',unsafe_allow_html=True)
+                st.markdown('<div class="brand-lockup"><div class="brand-mark" aria-hidden="true">CP</div><div><div class="workspace-brand">ClassPulse</div><div class="workspace-meta">'+escape(role.title())+' workspace'+(' · Fictional pilot' if CLOUD else ' · Demo' if DEMO else '')+'</div></div></div>',unsafe_allow_html=True)
             with action:
                 with st.popover("Account",icon=":material/account_circle:",width="stretch"):
                     st.markdown("**"+escape(identity["name"])+"**")
@@ -146,8 +149,8 @@ def workspace_navigation(identity,actor):
                         st.session_state.clear()
                         st.rerun()
         with st.container(key="navbar_links"):
-            cols=st.columns(len(PAGES[role]),gap="small")
-            for col,target in zip(cols,PAGES[role]):
+            cols=st.columns(len(nav_pages),gap="small")
+            for col,target in zip(cols,nav_pages):
                 col.button(target,key="navbutton-"+role+"-"+target,type="primary" if page==target else "secondary",width="stretch",on_click=lambda t=target:st.session_state.__setitem__(key,t))
     if page!="Overview":
         with st.container(key="workspace_path"):
@@ -411,7 +414,7 @@ def save_capture(fn,actor,template,scope):
 def consent_screen(actor):
     st.title("Optional biometric enrollment")
     if CLOUD:
-        st.info("Biometric capture is disabled in the cloud pilot until representative consented accuracy and liveness validation are complete. Manual attendance remains available.")
+        st.info("Biometric capture is disabled in the cloud pilot attendance records until representative consented accuracy and liveness validation are complete. Manual attendance remains available. If your pilot account has access, use Recognition lab for an independent temporary self-test.")
         return
     if DEMO:
         st.info("Real biometric capture is disabled in the synthetic demo.")
@@ -506,8 +509,8 @@ def institution_screen(actor):
 def admin(actor,page):
     if page=="Overview":
         st.title("Institution overview")
-        st.caption("Local development: metrics reflect records in the isolated database.")
-        shortcuts("admin",[("Manage people","Users","Create and manage role-based accounts."),("Institution setup","Institution","Departments, semesters and holidays."),("Attendance reports","Reports","Review real records and export data.")])
+        st.caption("Fictional pilot: metrics reflect records in the secure cloud database." if CLOUD else "Local development: metrics reflect records in the isolated database.")
+        shortcuts("admin",[("Manage people","Users","Create and manage role-based accounts."),("Institution setup","Institution","Departments, semesters and holidays."),("Attendance reports","Reports","Review attendance records and export data.")])
         users=db.users(actor);classes=db.classes(actor)
         metric_cards([("Students",sum(u["role"]=="student" for u in users),"Registered accounts"),("Teachers",sum(u["role"]=="teacher" for u in users),"Assigned educators"),("Classes",len(classes),"Subjects and sections")])
         summary(actor)
@@ -543,8 +546,6 @@ def admin(actor,page):
         st.title("Audit history");table(db.audit(actor))
     else:notifications(actor)
 
-if CLOUD:st.markdown('<div class="demo-badge">PORTFOLIO PILOT · Fictional records only · Biometric capture disabled</div>',unsafe_allow_html=True)
-if DEMO:st.markdown('<div class="demo-badge">DEMO MODE · Fictional records · Biometric capture disabled</div>',unsafe_allow_html=True)
 if st.session_state.get("toast"):
     st.toast(st.session_state.pop("toast"))
 actor=st.session_state.get("actor")
@@ -556,6 +557,8 @@ if actor is not None:
         st.rerun()
     st.session_state.last_seen=stamp
 if actor is None:
+    if CLOUD:st.markdown('<div class="demo-badge">PORTFOLIO PILOT · Fictional records only · Biometric attendance disabled</div>',unsafe_allow_html=True)
+    if DEMO:st.markdown('<div class="demo-badge">DEMO MODE · Fictional records · Biometric capture disabled</div>',unsafe_allow_html=True)
     st.markdown('<div class="snap-hero"><span class="snap-eyebrow">CLASSPULSE · SMART ATTENDANCE</span><h1>Attendance, made effortless.</h1><p>A focused workspace for transparent class attendance, progress and reporting. Start your next class with confidence.</p></div>',unsafe_allow_html=True)
     if DEMO:
         from attendance.demo import role_id
@@ -608,6 +611,14 @@ else:
     try:
         identity=db.account(actor,st.session_state.get("epoch",-1))
         page=workspace_navigation(identity,actor)
+        from attendance import lab
+        if page!="Recognition lab" and st.session_state.get("lab_started") is not None:
+            lab.erase()
+        if page=="Recognition lab":
+            if lab.allowed(identity["email"],os.environ.get("CLASSPULSE_BIOMETRIC_LAB")=="1",CLOUD,DEMO):
+                lab.render(identity,CLOUD)
+            else:st.error("Recognition lab is not available for this account.")
+            st.stop()
         if page=="Account settings":
             st.title("Account security")
             with st.form("change_pw"):
